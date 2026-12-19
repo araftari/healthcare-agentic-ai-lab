@@ -48,4 +48,19 @@ python -m edlab benchmark --synthetic --model-command ./examples/ollama_runner.p
 
 A custom executable reads one JSON object from stdin with `role`, `instruction`, and `input`. It writes a claims array for `report` or an object containing boolean `accept` for `verify`. Run model comparisons with the same model version and settings. Keep prompts and inputs isolated between roles. A separate verification call using the same model is susceptible to correlated errors.
 
+### Reproduce the local llama.cpp benchmark
+
+Start a CPU-only llama.cpp server with a locally downloaded Qwen2.5-0.5B-Instruct Q4_K_M GGUF. The included adapter talks to the server on loopback and expects plain JSON from the model.
+
+```sh
+llama-server -m /path/to/qwen2.5-0.5b-instruct-q4_k_m.gguf --host 127.0.0.1 --port 18881 -c 2048 -t 6
+```
+
+With the server running in a separate terminal:
+
+```sh
+chmod +x examples/llamacpp_runner.py
+python -m edlab benchmark --csv data/edstays.csv.gz --dataset-version MIMIC-IV-ED-demo-2.2 --model-command ./examples/llamacpp_runner.py
+```
+
 Read the [release benchmark](docs/benchmark.md) and [data and governance notes](docs/governance.md) before extending the study.

@@ -11,7 +11,20 @@ The workflow was executed on the original PhysioNet MIMIC-IV-ED Demo v2.2 edstay
 | Multi-agent in replay | 50/50 | 0 |
 | Multi-agent with verifier removed in replay | 50/50 | 0 |
 
-Fifty cases per workflow include repeated cohorts. They are useful for checking reproducibility and latency instrumentation. They provide no estimate of statistical uncertainty or generalization. The shared deterministic reporting path explains the agreement. No live-model comparison was run for this release.
+Fifty cases per workflow include repeated cohorts. They are useful for checking reproducibility and latency instrumentation. They provide no estimate of statistical uncertainty or generalization. The shared deterministic reporting path explains the agreement.
+
+## Local model comparison
+
+The same public MIMIC-IV-ED demo was evaluated once with Qwen2.5-0.5B-Instruct Q4_K_M using llama.cpp b8500 on CPU. The adapter used temperature 0, seed 42, and a 256-token generation limit. See the README for the reproduction command. The [official GGUF repository](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) provides the model file. Its SHA-256 was `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`.
+
+| Workflow | Matched outcomes | Correct abstentions | Escalations with reference evidence | Unsupported or incomplete drafts released for review |
+| --- | ---: | ---: | ---: | ---: |
+| SQL and template | 10/10 | 6 | 0 | 0 |
+| Single model agent | 6/10 | 6 | 4 | 0 |
+| Multi-agent with verification | 6/10 | 6 | 4 | 0 |
+| Multi-agent with verifier removed | 6/10 | 6 | 4 | 0 |
+
+All six matching model-backed cases were small or absent cohorts that abstained before model inference. The four cases with usable evidence escalated in every model-backed workflow. The multi-agent verifier recorded zero rejections because the reporting stage did not produce acceptable review drafts. The benchmark groups formatting errors, model execution failures, and invalid drafts under escalation with evidence, so it does not establish the exact breakdown. The case set also includes an all-dispositions query that overlaps with the individual cohorts. This run shows no benefit from the model-backed workflows for this model and prompt setup. End-to-end median latency across these ten cases mostly reflects the six abstentions and cannot characterize model-generation speed.
 
 ## Controlled regression
 
