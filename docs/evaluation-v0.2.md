@@ -13,3 +13,16 @@ The synthetic suite contains two correct drafts and six flawed drafts with adjud
 | Combined | 8/8 | 0 | 0 |
 
 The model accepted every draft in this fixture set. The deterministic verifier caught all six incorrect drafts. These scenarios test structured numerical and coverage checks. Assessing interpretation, attribution, or causal reasoning would require a separate benchmark with adjudicated prose.
+
+## End-to-end run on the public MIMIC-IV-ED demo
+
+The same local model and adapter ran the ten cohort queries used in v0.1, once per workflow. Six queries had insufficient evidence and correctly abstained in all modes.
+
+| Workflow | Correct drafts of four eligible cohorts | Correct abstentions | Escalated with evidence |
+| --- | ---: | ---: | ---: |
+| SQL and template | 4/4 | 6 | 0 |
+| Single model agent | 3/4 | 6 | 1 |
+| Multi-agent with verification | 3/4 | 6 | 1 |
+| Multi-agent with verifier removed | 3/4 | 6 | 1 |
+
+Each model-backed mode produced one draft that failed validation before verification. The failed cohort differed between modes, so the end-to-end results do not isolate the effect of the verifier. This exploratory CPU run shared the model server with the standalone verifier study. To measure the verifier's causal contribution, replay identical saved drafts across all verifier configurations. The standalone study already holds the drafts fixed and shows the deterministic checks' effect on this fixture set. The end-to-end findings are specific to this small dataset, prompt, and model configuration.
