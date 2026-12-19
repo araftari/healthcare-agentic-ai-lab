@@ -1,2 +1,51 @@
-# healthcare-agentic-ai-lab
-Retrospective emergency department throughput review with auditable multi-agent reporting and real de-identified data.
+# Healthcare Agentic AI Lab
+
+An offline research prototype for retrospective emergency department throughput review. It calculates median recorded ED stay duration by disposition and produces structured claims for a hospital quality analyst to review. It does not make patient-care decisions or write to a clinical system.
+
+## Quickstart
+
+Use Python 3.11 or newer. The core workflow has no external Python dependencies.
+
+```sh
+python -m unittest discover -s tests -v
+python -m edlab review --synthetic
+python -m edlab benchmark --synthetic
+```
+
+### Run on real ED encounters
+
+The [PhysioNet MIMIC-IV-ED Demo v2.2](https://physionet.org/content/mimic-iv-ed-demo/2.2/) contains real de-identified ED records for a subset of 100 patients. Download the source separately.
+
+```sh
+mkdir -p data
+curl -fL https://physionet.org/files/mimic-iv-ed-demo/2.2/ed/edstays.csv.gz -o data/edstays.csv.gz
+python -m edlab review --csv data/edstays.csv.gz --dataset-version MIMIC-IV-ED-demo-2.2
+python -m edlab benchmark --csv data/edstays.csv.gz --dataset-version MIMIC-IV-ED-demo-2.2 --trials 5
+```
+
+Add `--disposition HOME` to a review to select a cohort. Duration is recorded ED out-time minus in-time, in minutes. The loader excludes all rows sharing a duplicate stay identifier, missing identifiers, and invalid or reversed timestamps. The report suppresses groups with fewer than five usable encounters. This threshold is a demonstration policy and does not establish anonymization or authorization to release results.
+
+### Compare the workflows
+
+| Mode | Workflow |
+| --- | --- |
+| `sql` | Approved SQL and deterministic claims template |
+| `single` | Approved SQL and one reporting agent |
+| `multi` | Validated cohort, approved SQL, aggregate quality checks, reporting agent, separate verification call, and deterministic claim check |
+| `multi-no-verifier` | Multi-agent workflow with the verification call and deterministic claim comparison removed |
+
+All modes share the same read-only query and cohort definitions. The verifier receives aggregates only. Every valid draft stays pending human review. CLI states expose failed generation, failed verification, or insufficient evidence.
+
+### Enable model-backed agents
+
+By default the agents use deterministic replay, which exercises the workflow without an LLM. For model-backed results, run a local model using a trusted executable. The included [Ollama adapter](examples/ollama_runner.py) connects only to the local server and sends JSON to its [generate endpoint](https://docs.ollama.com/api/generate). Install and start Ollama and install a local model first. Use an offline sandbox and disable network egress when handling credentialed data. The host is responsible for isolation of model processes and endpoints.
+
+```sh
+export EDLAB_OLLAMA_MODEL=your-installed-local-tag
+chmod +x examples/ollama_runner.py
+python -m edlab benchmark --synthetic --model-command ./examples/ollama_runner.py
+```
+
+A custom executable reads one JSON object from stdin with `role`, `instruction`, and `input`. It writes a claims array for `report` or an object containing boolean `accept` for `verify`. Run model comparisons with the same model version and settings. Keep prompts and inputs isolated between roles. A separate verification call using the same model is susceptible to correlated errors.
+
+Read the [release benchmark](docs/benchmark.md) and [data and governance notes](docs/governance.md) before extending the study.
