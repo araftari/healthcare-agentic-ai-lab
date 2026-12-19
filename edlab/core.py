@@ -50,26 +50,27 @@ def load(path: Path):
 def load_stays(stream):
     exclusions = Counter()
     reader = csv.DictReader(stream)
-    if not {"stay_id", "intime", "outtime", "disposition"} <= set(reader.fieldnames or []):
+    source_fields = ("stay_id", "intime", "outtime", "disposition")
+    if not set(source_fields) <= set(reader.fieldnames or []):
         raise ValueError("Expected MIMIC-IV-ED edstays CSV columns.")
-    rows = list(reader)
-    ids = Counter((row["stay_id"] or "").strip() for row in rows)
+    rows = [tuple(row[field] for field in source_fields) for row in reader]
+    ids = Counter((stay_id or "").strip() for stay_id, *_ in rows)
     stays = []
-    for row in rows:
-        key = (row["stay_id"] or "").strip()
+    for stay_id, intime, outtime, recorded_disposition in rows:
+        key = (stay_id or "").strip()
         if not key or ids[key] != 1:
             exclusions["missing or duplicate stay identifier"] += 1
             continue
         try:
-            start = datetime.strptime(row["intime"] or "", "%Y-%m-%d %H:%M:%S")
-            end = datetime.strptime(row["outtime"] or "", "%Y-%m-%d %H:%M:%S")
+            start = datetime.strptime(intime or "", "%Y-%m-%d %H:%M:%S")
+            end = datetime.strptime(outtime or "", "%Y-%m-%d %H:%M:%S")
             seconds = int((end - start).total_seconds())
             if seconds < 0:
                 raise ValueError
         except ValueError:
             exclusions["missing, invalid or reversed timestamps"] += 1
             continue
-        disposition = (row["disposition"] or "").strip().upper()
+        disposition = (recorded_disposition or "").strip().upper()
         stays.append(Stay(disposition if disposition in DISPOSITIONS else "UNKNOWN", seconds))
     return stays, dict(exclusions)
 
