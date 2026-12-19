@@ -12,7 +12,7 @@ h1,h2,p{margin-top:0}header h1{margin-bottom:.25rem;letter-spacing:-.04em;font-s
 header p{margin-bottom:0;color:#cbe0e7}main{max-width:1080px;margin:auto;padding:1.5rem}
 .panel{background:#fff;border:1px solid #d8e4e8;border-radius:12px;padding:1.35rem;margin-bottom:1rem}
 h2{font-size:1.08rem;margin-bottom:.75rem}label{display:block;font-weight:650;margin:.55rem 0}
-input,select,textarea,button{font:inherit}textarea,select{display:block;width:100%;border:1px solid #8ea5ad;border-radius:6px;padding:.6rem;color:inherit;background:white}
+input,select,textarea,button{font:inherit}textarea,select,input[type=text]{display:block;width:100%;border:1px solid #8ea5ad;border-radius:6px;padding:.6rem;color:inherit;background:white}
 button{background:#006658;color:white;border:0;border-radius:6px;padding:.65rem 1rem;font-weight:650;cursor:pointer;margin-top:.8rem}
 button:disabled{background:#657d84;cursor:default}.grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
 dl{display:grid;grid-template-columns:auto 1fr;gap:.3rem 1rem;margin:0}dd{margin:0;overflow-wrap:anywhere}
@@ -41,6 +41,9 @@ td:nth-child(n+2),th:nth-child(n+2){text-align:right}th{font-size:.8rem}#status{
         <option value="correct" id="correct">Record a correction</option>
         <option value="return">Return for further review</option>
       </select>
+      <label for="reviewer">Reviewer reference</label>
+      <input id="reviewer" type="text" required maxlength="80" pattern="[A-Za-z0-9._\-]+" aria-describedby="reviewer-help">
+      <small id="reviewer-help">Use your assigned reviewer ID. Keep patient information out of review notes.</small>
       <label for="reason">Reason or correction</label>
       <textarea id="reason" rows="3" required maxlength="2000"></textarea>
       <button type="submit">Export review record</button>
@@ -86,6 +89,8 @@ function render(data) {
   for (const [key, value] of Object.entries({
     Dataset: data.dataset, Cohort: data.cohort_disposition ?? "All dispositions",
     Query: data.query_version, Workflow: data.mode, State: data.state,
+    "Data classification": data.governance?.classification ?? "Unclassified legacy report",
+    "Handling policy": data.governance?.handling ?? "Local review only",
     Backend: data.model_label || data.reporting_backend,
     "Excluded rows": Object.entries(data.excluded_rows ?? {}).map(([k, v]) => k + " (" + v + ")").join(", ") || "None recorded"
   })) {
@@ -100,7 +105,8 @@ function render(data) {
   data.findings.forEach(finding => add(events, "li", finding.replaceAll("_", " ")));
   data.agent_diagnostics.forEach(event => add(events, "li",
     event.role + " · " + event.outcome.replaceAll("_", " ") + " · " + event.latency_ms + " ms"));
-  const pending = data.state === "pending_human_review" && data.claims.length > 0;
+  const verifiedPolicy = data.governance?.policy_version === "edlab-governance-v1";
+  const pending = verifiedPolicy && data.state === "pending_human_review" && data.claims.length > 0;
   node("approve").disabled = !pending;
   node("correct").disabled = !pending;
 }
@@ -117,7 +123,7 @@ node("file").addEventListener("change", async () => {
     const data = JSON.parse(new TextDecoder().decode(bytes));
     if (!data.evidence || !data.query_version || !Array.isArray(data.claims) ||
         !Array.isArray(data.trace) || !Array.isArray(data.findings) || !Array.isArray(data.agent_diagnostics)) {
-      throw new Error("Use a JSON file produced by edlab review v0.2.");
+      throw new Error("Use a JSON file produced by edlab review.");
     }
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     if (node("file").files[0] !== file) return;
@@ -134,9 +140,10 @@ node("file").addEventListener("change", async () => {
 
 node("decision").addEventListener("submit", event => {
   event.preventDefault();
-  if (!loadedReport || !node("reason").value.trim()) return;
+  if (!loadedReport || !node("reason").value.trim() || !node("reviewer").value.trim()) return;
   const record = {
     report_sha256: reportHash, dataset: loadedReport.dataset, cohort: loadedReport.cohort_disposition,
+    reviewer_ref: node("reviewer").value.trim(),
     workflow_state: loadedReport.state, decision: node("action").value, reason: node("reason").value.trim(),
     reviewed_at_utc: new Date().toISOString(), elapsed_review_seconds: Math.round((performance.now() - loadedAt) / 1000)
   };

@@ -43,12 +43,16 @@ class Stay:
 def load(path: Path):
     """Read only the four source fields used by the analysis."""
     opener = gzip.open if path.suffix == ".gz" else open
-    exclusions = Counter()
     with opener(path, "rt", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
-        if not {"stay_id", "intime", "outtime", "disposition"} <= set(reader.fieldnames or []):
-            raise ValueError("Expected MIMIC-IV-ED edstays CSV columns.")
-        rows = list(reader)
+        return load_stays(stream)
+
+
+def load_stays(stream):
+    exclusions = Counter()
+    reader = csv.DictReader(stream)
+    if not {"stay_id", "intime", "outtime", "disposition"} <= set(reader.fieldnames or []):
+        raise ValueError("Expected MIMIC-IV-ED edstays CSV columns.")
+    rows = list(reader)
     ids = Counter((row["stay_id"] or "").strip() for row in rows)
     stays = []
     for row in rows:
@@ -179,7 +183,6 @@ def run(stays, disposition, mode, model=None):
         "evidence": table,
         "findings": [],
         "agent_diagnostics": [],
-        "query_version": "ed-disposition-median-v1",
     }
     if not table:
         return result

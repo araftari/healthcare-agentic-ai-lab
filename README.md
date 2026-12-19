@@ -83,3 +83,20 @@ python -m edlab verify-benchmark --model-command ./examples/llamacpp_runner.py -
 ```
 
 The second command requires a running local llama.cpp server. This track evaluates acceptance and rejection on adjudicated synthetic drafts without depending on the reporting agent. The end-to-end benchmark records each cohort outcome and each attempted model call's latency. The schema-constrained adapter controls response shape. Exact comparisons with SQL evidence still control the multi-agent draft gate.
+
+## Governance and privacy controls
+
+The lab permits model execution for synthetic fixtures and the byte-verified public demo. Other CSVs can be processed locally with deterministic analysis. Release is available only for a reviewed all-dispositions report from the verified public demo. See the [governance and privacy guide](docs/governance.md) for responsibilities, records, restrictions, and incident handling.
+
+Generate a new public-demo working report and review it in the dashboard. Save the approval JSON to `runs/decision.json`. After obtaining an organizational privacy review reference, prepare an aggregate export and a separate local audit record:
+
+```sh
+mkdir -p runs
+python -m edlab review --csv data/edstays.csv.gz --dataset-version MIMIC-IV-ED-demo-2.2 --mode sql > runs/demo-review.json
+# Open runs/demo-review.json in the local dashboard and save the approved decision as runs/decision.json.
+python -m edlab release --csv data/edstays.csv.gz --dataset-version MIMIC-IV-ED-demo-2.2 \
+  --report runs/demo-review.json --decision runs/decision.json \
+  --privacy-review-ref your-organization-review-id --audit runs/release-audit.json > runs/released-aggregate.json
+```
+
+Use the release file only after the command exits successfully. Keep the audit file and review notes local. The export includes no reviewer references, notes, raw records, excluded-row counts, or suppressed cohort counts. Older review files can be opened for inspection. Regenerate them under the current policy before approval and release.
