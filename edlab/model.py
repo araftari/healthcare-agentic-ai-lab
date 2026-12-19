@@ -4,6 +4,10 @@ import json
 from pathlib import Path
 import subprocess
 
+class ModelFailure(ValueError):
+    """An identified failure in the local model interface."""
+
+
 PROMPTS = {
     "report": (
         "Return only a JSON array of claims, one per evidence row, sorted by disposition. "
@@ -29,10 +33,15 @@ def local_command(executable):
                 [str(path)], input=message, capture_output=True, text=True,
                 check=True, timeout=60,
             )
-        except subprocess.SubprocessError:
-            raise ValueError("Local model runner failed.") from None
+        except subprocess.TimeoutExpired:
+            raise ModelFailure("model_timeout") from None
+        except (OSError, UnicodeError, subprocess.CalledProcessError):
+            raise ModelFailure("model_execution_failed") from None
         if len(result.stdout) > 64_000:
-            raise ValueError("Local model output exceeded the reporting limit.")
-        return json.loads(result.stdout)
+            raise ModelFailure("model_output_too_large")
+        try:
+            return json.loads(result.stdout)
+        except (json.JSONDecodeError, RecursionError):
+            raise ModelFailure("model_output_invalid_json") from None
 
     return invoke

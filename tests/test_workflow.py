@@ -4,6 +4,7 @@ from pathlib import Path
 
 from edlab.__main__ import benchmark, synthetic
 from edlab.core import aggregate, load, reference, run, template
+from edlab.verifier import evaluate
 
 
 class WorkflowTests(unittest.TestCase):
@@ -53,6 +54,22 @@ class WorkflowTests(unittest.TestCase):
         result = run(synthetic(), None, "single", unavailable)
         self.assertEqual(result["state"], "reporting_unavailable")
         self.assertEqual(result["claims"], [])
+        self.assertEqual(result["agent_diagnostics"][0]["outcome"], "model_timeout")
+
+    def test_verifier_tracks_overacceptance_separately(self):
+        result = evaluate(lambda role, payload: {"accept": True})
+        self.assertEqual(result["summary"]["deterministic"]["correct"], 8)
+        self.assertEqual(result["summary"]["model"]["false_accepts"], 6)
+        self.assertEqual(result["summary"]["combined"]["correct"], 8)
+
+    def test_malformed_verifier_fails_closed(self):
+        def malformed(role, payload):
+            return {"accept": "yes"} if role == "verify" else template(payload)
+
+        result = run(synthetic(), None, "multi", malformed)
+        self.assertEqual(result["state"], "verification_failed")
+        self.assertTrue(result["evidence"])
+        self.assertEqual(result["agent_diagnostics"][-1]["outcome"], "invalid_verifier_response")
 
 
 if __name__ == "__main__":

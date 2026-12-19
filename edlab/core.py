@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from statistics import median
+from time import perf_counter
+
+from .model import ModelFailure
 
 TABLE = "CREATE TABLE stays (disposition TEXT, seconds INTEGER)"
 QUERY = """
@@ -120,34 +123,92 @@ def verify(claims, table):
     )
 
 
-def run(stays, disposition, mode, model=None):
-    trace = []
-    table = aggregate(stays, disposition)
-    if mode in {"multi", "multi-no-verifier"}:
-        trace.extend(["cohort_plan_validated", "approved_sql_executed", "aggregate_quality_checked"])
-    else:
-        trace.append("approved_sql_executed")
-    if not table:
-        return {"state": "insufficient_evidence", "claims": [], "trace": trace}
+def claim_findings(claims, table):
+    if not valid_claims(claims, table):
+        return ["invalid_claim_schema_or_unsupported_group"]
+    labels = Counter(item["disposition"] for item in claims)
+    findings = []
+    if set(table) - labels.keys():
+        findings.append("missing_group")
+    if any(count > 1 for count in labels.values()):
+        findings.append("duplicate_group")
+    for field in ("n", "median_minutes"):
+        if any(item[field] != table[item["disposition"]][field] for item in claims):
+            findings.append(f"incorrect_{field}")
+    return findings
 
-    if mode == "sql":
-        claims = template(table)
-    else:
-        try:
-            claims = model("report", table) if model else template(table)
-        except (ValueError, OSError, TimeoutError):
-            return {"state": "reporting_unavailable", "claims": [], "trace": trace}
-        trace.append("report_drafted")
+
+def call_agent(model, role, payload):
+    start = perf_counter()
+    error = None
+    result = None
+    try:
+        result = model(role, payload)
+    except ModelFailure as exc:
+        error = str(exc)
+    except TimeoutError:
+        error = "model_timeout"
+    except (ValueError, OSError):
+        error = "model_execution_failed"
+    return result, {
+        "role": role,
+        "outcome": error or "model_response_received",
+        "latency_ms": round((perf_counter() - start) * 1000, 3),
+    }
+
+
+def review_draft(claims, table, model=None):
+    findings = claim_findings(claims, table)
+    if model is None:
+        return findings, None
+    review, diagnostic = call_agent(model, "verify", {"evidence": table, "claims": claims})
+    if diagnostic["outcome"] == "model_response_received":
+        if type(review) is not dict or set(review) != {"accept"} or type(review["accept"]) is not bool:
+            diagnostic["outcome"] = "invalid_verifier_response"
+        else:
+            diagnostic["outcome"] = "model_accepted" if review["accept"] else "model_rejected"
+    return findings, diagnostic
+
+
+def run(stays, disposition, mode, model=None):
+    table = aggregate(stays, disposition)
+    result = {
+        "state": "insufficient_evidence",
+        "claims": [],
+        "trace": ["approved_sql_executed"],
+        "evidence": table,
+        "findings": [],
+        "agent_diagnostics": [],
+        "query_version": "ed-disposition-median-v1",
+    }
+    if not table:
+        return result
+
+    claims = template(table)
+    if mode != "sql":
+        if model is not None:
+            claims, diagnostic = call_agent(model, "report", table)
+            result["agent_diagnostics"].append(diagnostic)
+            if diagnostic["outcome"] != "model_response_received":
+                result["state"] = "reporting_unavailable"
+                return result
+        result["trace"].append("report_drafted")
+        result["findings"] = claim_findings(claims, table)
         if not valid_claims(claims, table):
-            return {"state": "invalid_draft", "claims": [], "trace": trace}
+            result["state"] = "invalid_draft"
+            return result
 
     if mode == "multi":
-        try:
-            review = model("verify", {"evidence": table, "claims": claims}) if model else {"accept": True}
-        except (ValueError, OSError, TimeoutError):
-            review = {}
-        trace.append("independent_review_completed")
-        if type(review) is not dict or review.get("accept") is not True or not verify(claims, table):
-            return {"state": "verification_failed", "claims": [], "trace": trace}
+        findings, diagnostic = review_draft(claims, table, model)
+        result["findings"] = findings
+        result["trace"].append("claims_compared_with_evidence")
+        if diagnostic:
+            result["agent_diagnostics"].append(diagnostic)
+            result["trace"].append("model_verification_attempted")
+        if findings or (diagnostic and diagnostic["outcome"] != "model_accepted"):
+            result["state"] = "verification_failed"
+            return result
 
-    return {"state": "pending_human_review", "claims": claims, "trace": trace}
+    result["claims"] = claims
+    result["state"] = "pending_human_review"
+    return result

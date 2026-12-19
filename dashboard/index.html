@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ED Throughput Review</title>
+<style>
+:root{color-scheme:light;font:16px/1.5 system-ui,sans-serif;background:#f3f7f8;color:#173242}
+*{box-sizing:border-box}body{margin:0}header{background:#11394a;color:#fff;padding:2.6rem max(5vw,1.2rem)}
+h1,h2,p{margin-top:0}header h1{margin-bottom:.25rem;letter-spacing:-.04em;font-size:clamp(2rem,5vw,3rem)}
+header p{margin-bottom:0;color:#cbe0e7}main{max-width:1080px;margin:auto;padding:1.5rem}
+.panel{background:#fff;border:1px solid #d8e4e8;border-radius:12px;padding:1.35rem;margin-bottom:1rem}
+h2{font-size:1.08rem;margin-bottom:.75rem}label{display:block;font-weight:650;margin:.55rem 0}
+input,select,textarea,button{font:inherit}textarea,select{display:block;width:100%;border:1px solid #8ea5ad;border-radius:6px;padding:.6rem;color:inherit;background:white}
+button{background:#006658;color:white;border:0;border-radius:6px;padding:.65rem 1rem;font-weight:650;cursor:pointer;margin-top:.8rem}
+button:disabled{background:#657d84;cursor:default}.grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.3rem 1rem;margin:0}dd{margin:0;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse}td,th{padding:.55rem .25rem;text-align:left;border-bottom:1px solid #dce6e9}
+td:nth-child(n+2),th:nth-child(n+2){text-align:right}th{font-size:.8rem}#status{margin:.6rem 0 0}
+@media(max-width:720px){.grid{grid-template-columns:1fr}main{padding:1rem}}
+</style>
+</head>
+<body>
+<header><h1>ED Throughput Review</h1><p>Review median emergency department stay duration by recorded disposition.</p></header>
+<main>
+<section class="panel"><label for="file">Open a review JSON file</label><input type="file" id="file" accept=".json,application/json">
+<p id="status" role="status">Create a file with the edlab review command, then open it here.</p></section>
+<div id="report" hidden>
+  <section class="panel"><h2>Cohort and provenance</h2><dl id="metadata"></dl></section>
+  <div class="grid">
+    <section class="panel"><h2>Computed evidence</h2><div id="evidence"></div></section>
+    <section class="panel"><h2>Draft claims</h2><div id="claims"></div></section>
+  </div>
+  <section class="panel"><h2>Verification and workflow events</h2><ul id="events"></ul></section>
+  <section class="panel"><h2>Reviewer decision</h2>
+    <form id="decision">
+      <label for="action">Decision</label>
+      <select id="action" required><option value="">Select a decision</option>
+        <option value="approve" id="approve">Approve draft</option>
+        <option value="correct" id="correct">Record a correction</option>
+        <option value="return">Return for further review</option>
+      </select>
+      <label for="reason">Reason or correction</label>
+      <textarea id="reason" rows="3" required maxlength="2000"></textarea>
+      <button type="submit">Export review record</button>
+    </form>
+  </section>
+</div>
+</main>
+<script>
+"use strict";
+const node = id => document.getElementById(id);
+let loadedReport = null;
+let loadedAt = null;
+let reportHash = null;
+const add = (parent, tag, value) => {
+  const el = document.createElement(tag);
+  el.textContent = String(value);
+  parent.append(el);
+  return el;
+};
+
+function renderTable(target, rows) {
+  target.replaceChildren();
+  if (!rows.length) {
+    add(target, "p", "No rows available.");
+    return;
+  }
+  const table = document.createElement("table");
+  const header = table.createTHead().insertRow();
+  ["Disposition", "Encounters", "Median (min)"].forEach(label => {
+    add(header, "th", label).scope = "col";
+  });
+  const body = table.createTBody();
+  rows.forEach(row => {
+    const line = body.insertRow();
+    [row.disposition, row.n, row.median_minutes].forEach(value => add(line, "td", value));
+  });
+  target.append(table);
+}
+
+function render(data) {
+  const meta = node("metadata");
+  meta.replaceChildren();
+  for (const [key, value] of Object.entries({
+    Dataset: data.dataset, Cohort: data.cohort_disposition ?? "All dispositions",
+    Query: data.query_version, Workflow: data.mode, State: data.state,
+    Backend: data.model_label || data.reporting_backend,
+    "Excluded rows": Object.entries(data.excluded_rows ?? {}).map(([k, v]) => k + " (" + v + ")").join(", ") || "None recorded"
+  })) {
+    add(meta, "dt", key);
+    add(meta, "dd", value);
+  }
+  renderTable(node("evidence"), Object.entries(data.evidence).map(([disposition, values]) => ({...values, disposition})));
+  renderTable(node("claims"), data.claims);
+  const events = node("events");
+  events.replaceChildren();
+  data.trace.forEach(event => add(events, "li", event.replaceAll("_", " ")));
+  data.findings.forEach(finding => add(events, "li", finding.replaceAll("_", " ")));
+  data.agent_diagnostics.forEach(event => add(events, "li",
+    event.role + " · " + event.outcome.replaceAll("_", " ") + " · " + event.latency_ms + " ms"));
+  const pending = data.state === "pending_human_review" && data.claims.length > 0;
+  node("approve").disabled = !pending;
+  node("correct").disabled = !pending;
+}
+
+node("file").addEventListener("change", async () => {
+  const file = node("file").files[0];
+  loadedReport = null;
+  node("report").hidden = true;
+  node("decision").reset();
+  if (!file) return;
+  try {
+    if (file.size > 1_000_000) throw new Error("Select a review JSON file under 1 MB.");
+    const bytes = await file.arrayBuffer();
+    const data = JSON.parse(new TextDecoder().decode(bytes));
+    if (!data.evidence || !data.query_version || !Array.isArray(data.claims) ||
+        !Array.isArray(data.trace) || !Array.isArray(data.findings) || !Array.isArray(data.agent_diagnostics)) {
+      throw new Error("Use a JSON file produced by edlab review v0.2.");
+    }
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    if (node("file").files[0] !== file) return;
+    render(data);
+    reportHash = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
+    loadedReport = data;
+    loadedAt = performance.now();
+    node("report").hidden = false;
+    node("status").textContent = "Review loaded locally.";
+  } catch (error) {
+    if (node("file").files[0] === file) node("status").textContent = error.message;
+  }
+});
+
+node("decision").addEventListener("submit", event => {
+  event.preventDefault();
+  if (!loadedReport || !node("reason").value.trim()) return;
+  const record = {
+    report_sha256: reportHash, dataset: loadedReport.dataset, cohort: loadedReport.cohort_disposition,
+    workflow_state: loadedReport.state, decision: node("action").value, reason: node("reason").value.trim(),
+    reviewed_at_utc: new Date().toISOString(), elapsed_review_seconds: Math.round((performance.now() - loadedAt) / 1000)
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2) + "\n"], {type:"application/json"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "ed-review-decision.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+</script>
+</body>
+</html>

@@ -50,7 +50,7 @@ A custom executable reads one JSON object from stdin with `role`, `instruction`,
 
 ### Reproduce the local llama.cpp benchmark
 
-Start a CPU-only llama.cpp server with a locally downloaded Qwen2.5-0.5B-Instruct Q4_K_M GGUF. The included adapter talks to the server on loopback and expects plain JSON from the model.
+Start a CPU-only llama.cpp server with a locally downloaded Qwen2.5-0.5B-Instruct Q4_K_M GGUF. The adapter talks to the server on loopback. For the v0.1 run, use the adapter at commit 0a118d4. The current adapter uses schema-constrained JSON generation.
 
 ```sh
 llama-server -m /path/to/qwen2.5-0.5b-instruct-q4_k_m.gguf --host 127.0.0.1 --port 18881 -c 2048 -t 6
@@ -64,3 +64,22 @@ python -m edlab benchmark --csv data/edstays.csv.gz --dataset-version MIMIC-IV-E
 ```
 
 Read the [release benchmark](docs/benchmark.md) and [data and governance notes](docs/governance.md) before extending the study.
+
+## Review a report in the dashboard
+
+```sh
+mkdir -p runs
+python -m edlab review --synthetic > runs/review.json
+```
+
+Open `dashboard/index.html` in a current browser and select `runs/review.json`. The dashboard reads the file locally and exports a separate decision record with the source report's SHA-256, decision, reason, and elapsed review time. Record corrections in the reason field. To rerun a corrected analysis, generate a fresh report and review it independently. This dashboard is for a single analyst working locally. Decision exports do not attest to reviewer identity.
+
+## Evaluate the verifier independently
+See the [v0.2 evaluation results](docs/evaluation-v0.2.md).
+
+```sh
+python -m edlab verify-benchmark
+python -m edlab verify-benchmark --model-command ./examples/llamacpp_runner.py --model-label Qwen2.5-0.5B-Instruct-Q4_K_M
+```
+
+The second command requires a running local llama.cpp server. This track evaluates acceptance and rejection on adjudicated synthetic drafts without depending on the reporting agent. The end-to-end benchmark records each cohort outcome and each attempted model call's latency. The schema-constrained adapter controls response shape. Exact comparisons with SQL evidence still control the multi-agent draft gate.
