@@ -86,6 +86,8 @@ The second command requires a running local llama.cpp server. This track evaluat
 
 ## Governance and privacy controls
 
+For hospital pilots or workflows involving PHI, see [HIPAA applicability](docs/governance.md#hipaa-applicability).
+
 The lab permits model execution for synthetic fixtures and the byte-verified public demo. Other CSVs can be processed locally with deterministic analysis. Release is available only for a reviewed all-dispositions report from the verified public demo. See the [governance and privacy guide](docs/governance.md) for responsibilities, records, restrictions, and incident handling.
 
 Generate a new public-demo working report and review it in the dashboard. Save the approval JSON to `runs/decision.json`. After obtaining an organizational privacy review reference, prepare an aggregate export and a separate local audit record:

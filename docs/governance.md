@@ -28,6 +28,20 @@ The dashboard uses a declared reviewer reference and the release command records
 
 Working reports use a five-encounter group threshold. The public-demo export uses ten, excludes totals and hidden-group counts, and serves a fixed partition with no arbitrary filters. These project thresholds reduce exposure. They do not establish de-identification or eliminate inference across releases. Privacy review should consider small cohorts, outliers, repeated releases, and external linkage. The approval references recorded by the lab are evidence to review against the organization's decision records.
 
+## HIPAA applicability
+
+HIPAA applicability depends on the organization’s role and the data it handles. For a hospital deployment, determine which participants are covered entities or business associates and whether they create, receive, maintain, or transmit protected health information (PHI). [HHS guidance on covered entities and business associates](https://www.hhs.gov/hipaa/for-professionals/covered-entities/index.html)
+
+**Public research workflow.** Use synthetic examples and the de-identified public MIMIC-IV-ED demo for exercises and demonstrations. Apply the dataset terms. The checksum verifies the demo file, and cohort suppression limits disclosure in project outputs. HIPAA de-identification requires meeting the Privacy Rule criteria for Safe Harbor or Expert Determination. Treat the repository controls as research safeguards and assess each new data source separately. [HHS guidance on de-identification](https://www.hhs.gov/hipaa/for-professionals/special-topics/de-identification/index.html)
+
+**Hospital pilot involving electronic PHI (ePHI).** Before importing hospital records, have the deploying organization’s privacy and security teams review and authorize the proposed use. Record the decision alongside the data stewardship records described above.
+
+1. Identify the approved purpose, the responsible organizations, and the fields needed for the analysis. Map where ePHI could appear across ingestion, databases, model prompts and responses, logs, review exports, and backups.
+2. Confirm who can access each system and how the organization handles access review, audit logging, incident response, and retention. Include the full workflow in the organization’s security risk analysis. [HHS Security Rule](https://www.hhs.gov/hipaa/for-professionals/security/index.html)
+3. Identify cloud, hosting, and model vendors that would handle ePHI on the organization’s behalf. If a vendor acts as a business associate, put the required Business Associate Agreement (BAA) in place before the vendor handles ePHI and verify that the intended use is permitted. [HHS cloud computing guidance](https://www.hhs.gov/hipaa/for-professionals/special-topics/health-information-technology/cloud-computing/index.html)
+
+The deploying organization makes the HIPAA applicability and pilot approval decisions. The lab keeps restricted inputs on the deterministic local path and reserves the public release command for the verified public demo.
+
 ## Retention and incident handling
 
 Before using organizational data, record the source and purpose, approved locations and recipients, access owner, retention and deletion trigger, and applicable hold requirements. Apply the approved schedule to inputs, working reports, decision files, and release audit records. Restrict access to the local directory even when a file only contains aggregates. The audit command creates a new file rather than overwriting an existing record. An export audit records preparation, while the organization records actual distribution and recipient.
