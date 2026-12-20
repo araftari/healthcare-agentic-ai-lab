@@ -9,8 +9,9 @@ import json
 import os
 
 from .core import aggregate, load, load_stays, verify
+from .model import strict_json
 
-POLICY_VERSION = "edlab-governance-v1"
+POLICY_VERSION = "edlab-governance-v2"
 DEMO_VERSION = "MIMIC-IV-ED-demo-2.2"
 DEMO_CSV_SHA256 = "42d912546ef8f514df020f554000ab3e14788ef369d088334dee21cb51be50b7"
 DEMO_GZIP_SHA256 = "fc185cb111a70e9dfd8457c6e1da4f9366dee729e072282995dcd7045a5a3c52"
@@ -76,7 +77,7 @@ def local_artifact(path):
     if len(raw) > MAX_ARTIFACT_BYTES:
         raise ValueError("Review records must be at most 1 MB.")
     try:
-        data = json.loads(raw)
+        data = strict_json(raw)
     except (ValueError, RecursionError):
         raise ValueError("Expected a valid JSON review record.") from None
     if type(data) is not dict:
@@ -111,7 +112,7 @@ def release_aggregate(policy, stays, report_path, decision_path, privacy_review_
         or "cohort" not in decision
         or decision["cohort"] is not None
     ):
-        raise ValueError("Use an approved v0.3 review of all dispositions from the verified demo.")
+        raise ValueError("Use an approved current-policy review of all dispositions from the verified demo.")
 
     evidence = aggregate(stays)
     if (

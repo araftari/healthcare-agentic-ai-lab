@@ -100,3 +100,7 @@ python -m edlab release --csv data/edstays.csv.gz --dataset-version MIMIC-IV-ED-
 ```
 
 Use the release file only after the command exits successfully. Keep the audit file and review notes local. The export includes no reviewer references, notes, raw records, excluded-row counts, or suppressed cohort counts. Older review files can be opened for inspection. Regenerate them under the current policy before approval and release.
+
+## Safety and security
+
+Working reviews require exact agreement with the SQL evidence in both single-agent and multi-agent modes. The verifier ablation runs only in the research benchmark. Current releases require a fresh report under the current safety policy. The local runner limits response size and run time, and the dashboard disallows network connections. See the [security and safety guide](SECURITY.md) for the threat model, operating boundaries, and incident response.

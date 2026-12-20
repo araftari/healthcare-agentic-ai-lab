@@ -38,7 +38,7 @@ def benchmark(stays, model, trials):
         for trial in range(1, trials + 1):
             for choice, expected in cases:
                 start = perf_counter()
-                report = run(stays, choice, mode, model)
+                report = run(stays, choice, mode, model, benchmark_only=True)
                 times.append((perf_counter() - start) * 1000)
                 state = report["state"]
                 outcomes.update([state])
@@ -119,6 +119,8 @@ def main():
         parser.error("--csv requires --dataset-version")
     if args.trials < 1:
         parser.error("--trials must be positive")
+    if args.action == "review" and args.mode == "multi-no-verifier":
+        parser.error("multi-no-verifier is available only in the research benchmark")
     if args.action == "benchmark" and args.disposition:
         parser.error("--disposition is only supported for review")
     try:

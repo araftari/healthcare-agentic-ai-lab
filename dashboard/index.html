@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xGpNVNpwwTkHDF3B64E9U46yMvq+blgmlYNKNIKOZgw='; style-src 'sha256-Q2EE8kvAT4JPsmdAs2duc+XeotYTK8LLzScp0/yF/vg='; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>ED Throughput Review</title>
 <style>
 :root{color-scheme:light;font:16px/1.5 system-ui,sans-serif;background:#f3f7f8;color:#173242}
@@ -105,8 +105,18 @@ function render(data) {
   data.findings.forEach(finding => add(events, "li", finding.replaceAll("_", " ")));
   data.agent_diagnostics.forEach(event => add(events, "li",
     event.role + " · " + event.outcome.replaceAll("_", " ") + " · " + event.latency_ms + " ms"));
-  const verifiedPolicy = data.governance?.policy_version === "edlab-governance-v1";
-  const pending = verifiedPolicy && data.state === "pending_human_review" && data.claims.length > 0;
+  const verifiedPolicy = data.governance?.policy_version === "edlab-governance-v2";
+  const evidenceLabels = Object.keys(data.evidence);
+  const matchedLabels = new Set();
+  const matchingDraft = data.claims.length === evidenceLabels.length && data.claims.every(row => {
+    if (!row || typeof row.disposition !== "string" || matchedLabels.has(row.disposition)) return false;
+    matchedLabels.add(row.disposition);
+    const computed = Object.hasOwn(data.evidence, row.disposition) && data.evidence[row.disposition];
+    return computed && Object.keys(row).length === 3 && Number.isInteger(row.n) &&
+      Number.isFinite(row.median_minutes) && row.n === computed.n && row.median_minutes === computed.median_minutes;
+  });
+  const pending = verifiedPolicy && data.state === "pending_human_review" &&
+    evidenceLabels.length > 0 && matchingDraft;
   node("approve").disabled = !pending;
   node("correct").disabled = !pending;
 }
@@ -141,10 +151,14 @@ node("file").addEventListener("change", async () => {
 node("decision").addEventListener("submit", event => {
   event.preventDefault();
   if (!loadedReport || !node("reason").value.trim() || !node("reviewer").value.trim()) return;
+  const decision = node("action").value;
+  if (!["approve", "correct", "return"].includes(decision)) return;
+  if ((decision === "approve" && node("approve").disabled) ||
+      (decision === "correct" && node("correct").disabled)) return;
   const record = {
     report_sha256: reportHash, dataset: loadedReport.dataset, cohort: loadedReport.cohort_disposition,
     reviewer_ref: node("reviewer").value.trim(),
-    workflow_state: loadedReport.state, decision: node("action").value, reason: node("reason").value.trim(),
+    workflow_state: loadedReport.state, decision, reason: node("reason").value.trim(),
     reviewed_at_utc: new Date().toISOString(), elapsed_review_seconds: Math.round((performance.now() - loadedAt) / 1000)
   };
   const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2) + "\n"], {type:"application/json"}));

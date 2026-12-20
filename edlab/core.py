@@ -175,7 +175,7 @@ def review_draft(claims, table, model=None):
     return findings, diagnostic
 
 
-def run(stays, disposition, mode, model=None):
+def run(stays, disposition, mode, model=None, *, benchmark_only=False):
     table = aggregate(stays, disposition)
     result = {
         "state": "insufficient_evidence",
@@ -212,6 +212,11 @@ def run(stays, disposition, mode, model=None):
         if findings or (diagnostic and diagnostic["outcome"] != "model_accepted"):
             result["state"] = "verification_failed"
             return result
+
+    if not benchmark_only and result["findings"]:
+        result["trace"].append("claims_compared_with_evidence")
+        result["state"] = "verification_failed"
+        return result
 
     result["claims"] = claims
     result["state"] = "pending_human_review"
